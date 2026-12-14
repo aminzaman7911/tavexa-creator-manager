@@ -6,7 +6,7 @@ const channels=JSON.parse(fs.readFileSync(path.join(ROOT,'channels.json'),'utf8'
 const storeFile=path.join(ROOT,'data','store.json');
 let store={accounts:{},queue:[],comments:[]};
 try{store=JSON.parse(fs.readFileSync(storeFile,'utf8'))}catch{}
-const save=()=>{fs.mkdirSync(path.dirname(storeFile),{recursive:true});fs.writeFileSync(storeFile,JSON.stringify(store,null,2),{mode:0o600})};
+const save=()=>{try{fs.mkdirSync(path.dirname(storeFile),{recursive:true});fs.writeFileSync(storeFile,JSON.stringify(store,null,2),{mode:0o600})}catch{}};
 const json=(res,o,c=200)=>{res.writeHead(c,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
 const body=req=>new Promise(r=>{let d='';req.on('data',c=>d+=c);req.on('end',()=>{try{r(JSON.parse(d||'{}'))}catch{r({})}})});
 const SCOPES='user.info.basic,video.publish,video.upload,video.list';
@@ -55,4 +55,4 @@ const server=http.createServer(async(req,res)=>{
   json(res,{error:'not found'},404);
 });
 if(require.main===module) server.listen(PORT,()=>console.log('TikTok Manager http://localhost:'+PORT+' channels='+channels.length));
-module.exports={authUrl,directPostPayload,channels};
+module.exports=server;module.exports.authUrl=authUrl;module.exports.directPostPayload=directPostPayload;module.exports.channels=channels;
