@@ -25,8 +25,11 @@ async function exchangeCode(code){
   return r.json();
 }
 // Build Direct Post payload. is_aigc=true ALWAYS for Hafeez AI videos (AI label ON).
+const PRIVACY_LEVELS=['PUBLIC_TO_EVERYONE','MUTUAL_FOLLOW_FRIENDS','FOLLOWER_OF_CREATOR','SELF_ONLY'];
 function directPostPayload(item){
-  return {post_info:{title:item.caption||item.title,privacy_level:item.privacy||'SELF_ONLY',disable_comment:false,disable_duet:false,disable_stitch:false,is_aigc:true},
+  // Privacy must be chosen by the user in the UI (Direct Post audit UX: no default).
+  // is_aigc stays true always. Comment/duet/stitch follow the user's toggles.
+  return {post_info:{title:item.caption||item.title,privacy_level:item.privacy,disable_comment:!!item.disableComment,disable_duet:!!item.disableDuet,disable_stitch:!!item.disableStitch,is_aigc:true},
     source_info:{source:'PULL_FROM_URL',video_url:item.videoUrl}};
 }
 const server=http.createServer(async(req,res)=>{
@@ -45,11 +48,20 @@ const server=http.createServer(async(req,res)=>{
   }
   if(u.pathname==='/api/queue'&&req.method==='GET') return json(res,store.queue);
   if(u.pathname==='/api/queue'&&req.method==='POST'){const b=await body(req);
-    const item={id:Date.now(),channelId:b.channelId,title:b.title,caption:b.caption,videoUrl:b.videoUrl,privacy:b.privacy||'SELF_ONLY',is_aigc:true,status:'queued',created:new Date().toISOString()};
+    if(!PRIVACY_LEVELS.includes(b.privacy)) return json(res,{error:'Choose a privacy level first (no default)'},400);
+    const item={id:Date.now(),channelId:b.channelId,title:b.title,caption:b.caption,videoUrl:b.videoUrl,privacy:b.privacy,disableComment:!!b.disableComment,disableDuet:!!b.disableDuet,disableStitch:!!b.disableStitch,is_aigc:true,status:'queued',created:new Date().toISOString()};
     store.queue.push(item);save();return json(res,item);}
   if(u.pathname==='/api/publish-preview'&&req.method==='POST'){const b=await body(req);
+    if(!PRIVACY_LEVELS.includes(b.privacy)) return json(res,{error:'Choose a privacy level first (no default)'},400);
     return json(res,{dry_run:true,note:'No live post sent. Live needs connected account + approved scope + audit for public.',payload:directPostPayload(b)});}
   if(u.pathname==='/api/comments') return json(res,{note:'Comment read/reply is NOT in Login Kit/Content Posting API. It needs separate TikTok API for Business Accounts API access (comment.list / comment.list.manage scopes, business_id). Inbox UI below is ready for that integration.',comments:store.comments});
+  // TikTok URL-property signature file: drop the downloaded tiktok*.txt into public/
+  // and it is served at the site root under its exact downloaded filename.
+  if(/^\/tiktok[A-Za-z0-9]+\.txt$/.test(u.pathname)){
+    const file=path.join(ROOT,'public',path.basename(u.pathname));
+    if(fs.existsSync(file)){res.writeHead(200,{'Content-Type':'text/plain'});return res.end(fs.readFileSync(file));}
+    return json(res,{error:'signature file not added yet'},404);
+  }
   const pages={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/terms':'terms.html','/terms.html':'terms.html'};
   if(pages[u.pathname]){res.writeHead(200,{'Content-Type':'text/html'});return res.end(fs.readFileSync(path.join(ROOT,'public',pages[u.pathname])))}
   json(res,{error:'not found'},404);

@@ -7,6 +7,18 @@
 <div id=channels></div>
 <h2>Upload queue</h2>
 <select id=ch></select><input id=title placeholder="Title / caption"><input id=url placeholder="Public video URL (verified domain)">
+<label>Who can watch this video?
+<select id=privacy required>
+<option value="" selected disabled>Choose privacy level</option>
+<option value="PUBLIC_TO_EVERYONE">Everyone (public)</option>
+<option value="MUTUAL_FOLLOW_FRIENDS">Friends (mutual follows)</option>
+<option value="FOLLOWER_OF_CREATOR">Followers</option>
+<option value="SELF_ONLY">Only me (private)</option>
+</select></label>
+<label><input type=checkbox id=allowComment checked style="width:auto"> Allow comments</label>
+<label><input type=checkbox id=allowDuet checked style="width:auto"> Allow duet</label>
+<label><input type=checkbox id=allowStitch checked style="width:auto"> Allow stitch</label>
+<p>AI-generated content label: <b>ON</b> for every post.</p>
 <button onclick=addQ()>Add to queue</button><pre id=q></pre>
 <h2>Comments inbox</h2><p id=comments>Loading…</p>
 <script>
@@ -16,6 +28,8 @@ ch.innerHTML=cs.map(c=>`<option value=${c.id}>${c.id} ${c.name}</option>`).join(
 q.textContent=JSON.stringify(await(await fetch('/api/queue')).json(),null,2);
 comments.textContent=(await(await fetch('/api/comments')).json()).note;}
 async function connect(id){const r=await(await fetch('/api/connect?channel='+id)).json();r.url?location.href=r.url:alert(r.error)}
-async function addQ(){await fetch('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channelId:ch.value,title:title.value,caption:title.value,videoUrl:url.value})});load()}
+async function addQ(){if(!privacy.value){alert('Choose a privacy level first');privacy.focus();return}
+const r=await fetch('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channelId:ch.value,title:title.value,caption:title.value,videoUrl:url.value,privacy:privacy.value,disableComment:!allowComment.checked,disableDuet:!allowDuet.checked,disableStitch:!allowStitch.checked})});
+if(!r.ok)alert((await r.json()).error||'Could not add to queue');load()}
 load();
 </script>
