@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>TikTok Manager</title>
+<style>body{font-family:system-ui;margin:20px;background:#111;color:#eee}button{padding:8px 14px;border-radius:8px;border:0;background:#fe2c55;color:#fff;cursor:pointer}.card{background:#222;padding:12px;margin:8px 0;border-radius:10px}input,select{padding:8px;width:90%;margin:4px 0}</style>
+<h1>TAVEXA Creator Manager — 20+ accounts</h1>
+<p>A multi-channel creator management tool: connect your own TikTok accounts, queue your approved videos, and publish to the account you select.</p>
+<p>AI label: <b>ON (is_aigc=true)</b> on every post. Public posting only after TikTok audit.</p>
+<p><a href="/privacy" style="color:#fff">Privacy Policy</a> · <a href="/terms" style="color:#fff">Terms of Service</a></p>
+<div id=channels></div>
+<h2>Upload queue</h2>
+<select id=ch></select><input id=title placeholder="Title / caption"><input id=url placeholder="Public video URL (verified domain)">
+<button onclick=addQ()>Add to queue</button><pre id=q></pre>
+<h2>Comments inbox</h2><p id=comments>Loading…</p>
+<script>
+async function load(){const cs=await(await fetch('/api/channels')).json();
+channels.innerHTML=cs.map(c=>`<div class=card>${c.id}. ${c.name} ${c.handle||''} — ${c.connected?'✅ connected':'not connected'} <button onclick="connect(${c.id})">Connect TikTok</button></div>`).join('');
+ch.innerHTML=cs.map(c=>`<option value=${c.id}>${c.id} ${c.name}</option>`).join('');
+q.textContent=JSON.stringify(await(await fetch('/api/queue')).json(),null,2);
+comments.textContent=(await(await fetch('/api/comments')).json()).note;}
+async function connect(id){const r=await(await fetch('/api/connect?channel='+id)).json();r.url?location.href=r.url:alert(r.error)}
+async function addQ(){await fetch('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channelId:ch.value,title:title.value,caption:title.value,videoUrl:url.value})});load()}
+load();
+</script>
