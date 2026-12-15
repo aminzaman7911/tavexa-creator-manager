@@ -27,7 +27,7 @@ a{color:#fff}pre{white-space:pre-wrap;word-break:break-word}
 <div class="count" id="count">Loading…</div>
 <div class="step">1. Tap <b>Connect</b><br>2. Log in to that TikTok account<br>3. Tap <b>Allow</b></div>
 <p class="sub">AI label: <b>ON</b> on every video.</p>
-<div id="channels"></div>
+<div id="connectedList"></div><div id="channels"></div>
 
 <details><summary>Upload a video</summary>
 <label>Account<select id="ch"></select></label>
@@ -57,14 +57,14 @@ async function load(){
  const cs=all.slice(0,15);
  const done=cs.filter(c=>c.connected).length;
  countEl.textContent=done+' of 15 connected';
+ const conn=cs.filter(c=>c.connected);
+ document.getElementById('connectedList').innerHTML=conn.length?`<div class="step"><b>✓ Connected</b><br>${conn.map(c=>c.id+'. '+(c.login||'Login only')).join('<br>')}</div>`:'';
  channelsEl.innerHTML=cs.map(c=>`<section class="row">
-  <span class="num">${c.id}</span><span class="name">${c.name}</span>
-  ${c.handle?`<div class="handle">${c.handle}</div>`:''}
-  <div class="login"><small>Login Gmail</small>${c.login||'Login only'}</div>
-  <div class="status ${c.connected?'yes':'no'}">${c.connected?'✓ Connected':'Not connected'}</div>
-  <button class="connect" ${c.connected?'disabled':''} onclick="connect(${c.id})">${c.connected?'Connected':'Connect'}</button>
+  <span class="num">${c.id}</span>
+  <div class="login">${c.login||'Login only'}</div>
+  <button class="connect" ${c.connected?'disabled':''} onclick="connect(${c.id})">${c.connected?'✓ Connected':'Connect'}</button>
  </section>`).join('');
- ch.innerHTML=cs.map(c=>`<option value="${c.id}">${c.id}. ${c.name}</option>`).join('');
+ ch.innerHTML=cs.map(c=>`<option value="${c.id}">${c.id}. ${c.login||'Login only'}</option>`).join('');
  document.getElementById('q').textContent=JSON.stringify(await(await fetch('/api/queue')).json(),null,2);
 }
 async function connect(id){
