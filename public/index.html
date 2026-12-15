@@ -7,15 +7,11 @@
 main{max-width:640px;margin:auto;padding:16px}
 h1{font-size:28px;margin:8px 0}.sub{color:#ddd;font-size:18px;line-height:1.5}
 .count{background:#1f7a3a;border-radius:14px;padding:14px;font-size:22px;font-weight:700;text-align:center;margin:16px 0}
-.step{background:#222;border-radius:14px;padding:14px;margin:10px 0;font-size:19px;line-height:1.5}
+.step{background:#222;border-radius:14px;padding:14px;margin:10px 0;font-size:19px;line-height:1.6}
 .row{background:#222;border-radius:16px;padding:16px;margin:12px 0}
-.num{display:inline-block;background:#fff;color:#111;border-radius:50%;width:38px;height:38px;line-height:38px;text-align:center;font-size:20px;font-weight:800}
-.name{font-size:22px;font-weight:700;margin-left:8px}.handle{color:#ccc;font-size:17px;margin:8px 0 0 48px}
-.login{background:#fff;color:#111;border-radius:12px;padding:14px;margin:14px 0;font-size:21px;font-weight:800;word-break:break-all;line-height:1.4}
-.login small{display:block;font-size:16px;font-weight:700;color:#444}
-.status{font-size:19px;font-weight:700;margin:12px 0}.no{color:#ffb3c1}.yes{color:#7dff9a}
-button.connect{width:100%;min-height:64px;border:0;border-radius:14px;background:#fe2c55;color:#fff;font-size:24px;font-weight:800;cursor:pointer}
-button.connect:disabled{background:#1f7a3a}
+.login{background:#fff;color:#111;border-radius:12px;padding:14px;margin:0 0 14px;font-size:21px;font-weight:800;word-break:break-all;line-height:1.4;text-align:center}
+button.connect{width:100%;min-height:72px;border:0;border-radius:14px;background:#fe2c55;color:#fff;font-size:26px;font-weight:800;cursor:pointer}
+.connected-name{font-size:21px;font-weight:700;color:#7dff9a;line-height:1.6}
 details{background:#1b1b1b;border-radius:14px;padding:16px;margin:20px 0}summary{font-size:22px;font-weight:700;cursor:pointer}
 input,select{width:100%;padding:14px;margin:8px 0;font-size:18px;border-radius:10px;border:1px solid #555}
 label{display:block;font-size:18px;margin:12px 0}label input{width:auto}
@@ -23,11 +19,11 @@ button.add{width:100%;min-height:56px;border:0;border-radius:12px;background:#ff
 a{color:#fff}pre{white-space:pre-wrap;word-break:break-word}
 </style></head><body><main>
 <h1>Connect TikTok</h1>
-<p class="sub">15 accounts. One by one.</p>
 <div class="count" id="count">Loading…</div>
-<div class="step">1. Tap <b>Connect</b><br>2. Log in to that TikTok account<br>3. Tap <b>Allow</b></div>
+<div class="step">1. Tap <b>Connect</b><br>2. Log in<br>3. Tap <b>Allow</b></div>
+<div id="connectedList"></div>
+<div id="groups"></div>
 <p class="sub">AI label: <b>ON</b> on every video.</p>
-<div id="connectedList"></div><div id="channels"></div>
 
 <details><summary>Upload a video</summary>
 <label>Account<select id="ch"></select></label>
@@ -51,28 +47,34 @@ a{color:#fff}pre{white-space:pre-wrap;word-break:break-word}
 <p><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></p>
 </main>
 <script>
-const channelsEl=document.getElementById('channels'),countEl=document.getElementById('count'),ch=document.getElementById('ch');
+const GROUPS=[
+ {id:1,gmail:'aminzaman7911@gmail.com'},
+ {id:2,gmail:'ma7020014@gmail.com'},
+ {id:3,gmail:'umarjan7911@gmail.com'}
+];
+const groupsEl=document.getElementById('groups'),countEl=document.getElementById('count'),ch=document.getElementById('ch');
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function load(){
- const all=await(await fetch('/api/channels')).json();
- const cs=all.slice(0,15);
- const done=cs.filter(c=>c.connected).length;
- countEl.textContent=done+' of 15 connected';
- const conn=cs.filter(c=>c.connected);
- document.getElementById('connectedList').innerHTML=conn.length?`<div class="step"><b>✓ Connected</b><br>${conn.map(c=>c.id+'. '+(c.login||'Login only')).join('<br>')}</div>`:'';
- channelsEl.innerHTML=cs.map(c=>`<section class="row">
-  <span class="num">${c.id}</span>
-  <div class="login">${c.login||'Login only'}</div>
-  <button class="connect" ${c.connected?'disabled':''} onclick="connect(${c.id})">${c.connected?'✓ Connected':'Connect'}</button>
+ let connected=[];
+ try{connected=(await(await fetch('/api/connected')).json()).accounts||[]}catch(e){}
+ countEl.textContent=connected.length+' connected';
+ document.getElementById('connectedList').innerHTML=connected.length?
+  `<div class="step"><b>✓ Connected</b><br>${connected.map(a=>`<span class="connected-name">✓ ${esc(a.display_name||a.username||'Connected')}</span>`).join('<br>')}</div>`:'';
+ groupsEl.innerHTML=GROUPS.map(g=>`<section class="row">
+  <div class="login">${g.gmail}</div>
+  <button class="connect" onclick="connect(${g.id})">Connect</button>
  </section>`).join('');
- ch.innerHTML=cs.map(c=>`<option value="${c.id}">${c.id}. ${c.login||'Login only'}</option>`).join('');
- document.getElementById('q').textContent=JSON.stringify(await(await fetch('/api/queue')).json(),null,2);
+ ch.innerHTML=connected.length?connected.map(a=>`<option value="${esc(a.open_id)}">${esc(a.display_name||a.username||'Connected')}</option>`).join('')
+  :'<option value="">Log in first</option>';
+ try{document.getElementById('q').textContent=JSON.stringify(await(await fetch('/api/queue')).json(),null,2)}catch(e){}
 }
 async function connect(id){
- const r=await(await fetch('/api/connect?channel='+id)).json();
+ const r=await(await fetch('/api/connect?group='+id)).json();
  if(r.url) location.href=r.url; else alert('Not ready yet. TikTok approval is pending.');
 }
 async function addQ(){
  const privacy=document.getElementById('privacy');
+ if(!ch.value){alert('Log in first');return}
  if(!privacy.value){alert('Choose who can watch first');privacy.focus();return}
  const r=await fetch('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
   channelId:ch.value,title:document.getElementById('title').value,caption:document.getElementById('title').value,

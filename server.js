@@ -2,9 +2,10 @@
 // Live public posting needs TikTok app review (video.publish scope) + Direct Post audit. Before audit: SELF_ONLY, private accounts, max 5 posting users/24h.
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const ROOT=__dirname, PORT=process.env.PORT||8787;
-const channels=JSON.parse(fs.readFileSync(path.join(ROOT,'channels.json'),'utf8')); // 20 slots, add more rows anytime
+const channels=JSON.parse(fs.readFileSync(path.join(ROOT,'channels.json'),'utf8')); // internal slots only; home shows 3 Gmail buttons
+const GROUPS=[{id:1,gmail:'aminzaman7911@gmail.com'},{id:2,gmail:'ma7020014@gmail.com'},{id:3,gmail:'umarjan7911@gmail.com'}];
 const storeFile=path.join(ROOT,'data','store.json');
-let store={accounts:{},queue:[],comments:[]};
+let store={accounts:{},connected:[],queue:[],comments:[]};
 try{store=JSON.parse(fs.readFileSync(storeFile,'utf8'))}catch{}
 const save=()=>{try{fs.mkdirSync(path.dirname(storeFile),{recursive:true});fs.writeFileSync(storeFile,JSON.stringify(store,null,2),{mode:0o600})}catch{}};
 const json=(res,o,c=200)=>{res.writeHead(c,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
@@ -24,6 +25,15 @@ async function exchangeCode(code){
   const r=await fetch('https://open.tiktokapis.com/v2/oauth/token/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:f});
   return r.json();
 }
+async function fetchUserInfo(accessToken){
+  try{
+    const r=await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url',
+      {headers:{Authorization:'Bearer '+accessToken}});
+    const j=await r.json();
+    return j?.data?.user||{};
+  }catch{return{}}
+}
+const publicAccount=a=>({open_id:a.open_id,groupId:a.groupId,gmail:a.gmail,display_name:a.display_name||'',username:a.username||'',avatar_url:a.avatar_url||''});
 // Build Direct Post payload. is_aigc=true ALWAYS for Hafeez AI videos (AI label ON).
 const PRIVACY_LEVELS=['PUBLIC_TO_EVERYONE','MUTUAL_FOLLOW_FRIENDS','FOLLOWER_OF_CREATOR','SELF_ONLY'];
 function directPostPayload(item){
@@ -34,16 +44,27 @@ function directPostPayload(item){
 }
 const server=http.createServer(async(req,res)=>{
   const u=new URL(req.url,'http://x');
+  if(u.pathname==='/api/groups') return json(res,{groups:GROUPS});
+  if(u.pathname==='/api/connected') return json(res,{accounts:(store.connected||[]).map(publicAccount)});
   if(u.pathname==='/api/channels') return json(res,channels.map(c=>({...c,connected:!!store.accounts[c.id],open_id:store.accounts[c.id]?.open_id||null})));
-  if(u.pathname==='/api/connect'){const url=authUrl(u.searchParams.get('channel'));return url?json(res,{url}):json(res,{error:'Set TIKTOK_CLIENT_KEY and TIKTOK_REDIRECT_URI env first (see README)'},400)}
+  if(u.pathname==='/api/connect'){const url=authUrl(u.searchParams.get('group')||u.searchParams.get('channel'));return url?json(res,{url}):json(res,{error:'Set TIKTOK_CLIENT_KEY and TIKTOK_REDIRECT_URI env first (see README)'},400)}
   if(u.pathname==='/auth/tiktok/callback'){
     const code=u.searchParams.get('code'),state=u.searchParams.get('state')||'';
-    const channelId=state.split('.')[1];
-    if(!code||!channelId) return json(res,{error:'missing code/state'},400);
+    const groupId=Number(state.split('.')[1]);
+    const group=GROUPS.find(g=>g.id===groupId);
+    if(!code||!group) return json(res,{error:'missing code/state'},400);
     if(!process.env.TIKTOK_CLIENT_SECRET) return json(res,{error:'TIKTOK_CLIENT_SECRET env not set'},400);
     const tok=await exchangeCode(code);
-    if(tok.access_token){store.accounts[channelId]={open_id:tok.open_id,access_token:tok.access_token,refresh_token:tok.refresh_token,scope:tok.scope,expires_at:Date.now()+tok.expires_in*1000};save();
-      res.writeHead(302,{Location:'/?connected='+channelId});return res.end();}
+    if(tok.access_token){
+      const user=await fetchUserInfo(tok.access_token);
+      const acct={open_id:tok.open_id||user.open_id,groupId:group.id,gmail:group.gmail,
+        display_name:user.display_name||'',username:user.username||'',avatar_url:user.avatar_url||'',
+        access_token:tok.access_token,refresh_token:tok.refresh_token,scope:tok.scope,expires_at:Date.now()+tok.expires_in*1000};
+      store.connected=store.connected||[];
+      const i=store.connected.findIndex(a=>a.open_id===acct.open_id);
+      if(i>=0) store.connected[i]={...store.connected[i],...acct}; else store.connected.push(acct);
+      save();
+      res.writeHead(302,{Location:'/?connected=1'});return res.end();}
     return json(res,{error:'token exchange failed',detail:tok},400);
   }
   if(u.pathname==='/api/queue'&&req.method==='GET') return json(res,store.queue);
