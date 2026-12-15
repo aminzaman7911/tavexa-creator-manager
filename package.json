@@ -1,1 +1,1 @@
-{"type":"commonjs","engines":{"node":"26.x"}}
+{"type":"commonjs","engines":{"node":"20.x"},"scripts":{"start":"node server.js","test":"node --test test.js"}}

@@ -4,10 +4,11 @@ const http=require('http'),fs=require('fs'),path=require('path'),crypto=require(
 const ROOT=__dirname, PORT=process.env.PORT||8787;
 const channels=JSON.parse(fs.readFileSync(path.join(ROOT,'channels.json'),'utf8')); // internal slots only; home shows 3 Gmail buttons
 const GROUPS=[{id:1,gmail:'aminzaman7911@gmail.com'},{id:2,gmail:'ma7020014@gmail.com'},{id:3,gmail:'umarjan7911@gmail.com'}];
-const storeFile=path.join(ROOT,'data','store.json');
-let store={accounts:{},connected:[],queue:[],comments:[]};
-try{store=JSON.parse(fs.readFileSync(storeFile,'utf8'))}catch{}
-const save=()=>{try{fs.mkdirSync(path.dirname(storeFile),{recursive:true});fs.writeFileSync(storeFile,JSON.stringify(store,null,2),{mode:0o600})}catch{}};
+const {createStorage}=require('./storage');
+const storage=createStorage({root:ROOT});
+let store={accounts:{},connected:[],queue:[],comments:[]},loaded=null;
+const ensureLoaded=()=>loaded||(loaded=storage.load().then(s=>{store=s}).catch(e=>{console.error('storage load failed:',e.message)}));
+const save=async()=>{try{await storage.save(store)}catch(e){console.error('storage save failed:',e.message)}};
 const json=(res,o,c=200)=>{res.writeHead(c,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
 const body=req=>new Promise(r=>{let d='';req.on('data',c=>d+=c);req.on('end',()=>{try{r(JSON.parse(d||'{}'))}catch{r({})}})});
 const SCOPES='user.info.basic,video.publish,video.upload,video.list';
@@ -43,8 +44,10 @@ function directPostPayload(item){
     source_info:{source:'PULL_FROM_URL',video_url:item.videoUrl}};
 }
 const server=http.createServer(async(req,res)=>{
+  await ensureLoaded();
   const u=new URL(req.url,'http://x');
   if(u.pathname==='/api/groups') return json(res,{groups:GROUPS});
+  if(u.pathname==='/api/health') return json(res,{ok:true,storage:storage.backend,persistent:storage.persistent,connected:(store.connected||[]).length,ai_label:'forced_on'});
   if(u.pathname==='/api/connected') return json(res,{accounts:(store.connected||[]).map(publicAccount)});
   if(u.pathname==='/api/channels') return json(res,channels.map(c=>({...c,connected:!!store.accounts[c.id],open_id:store.accounts[c.id]?.open_id||null})));
   if(u.pathname==='/api/connect'){const url=authUrl(u.searchParams.get('group')||u.searchParams.get('channel'));return url?json(res,{url}):json(res,{error:'Set TIKTOK_CLIENT_KEY and TIKTOK_REDIRECT_URI env first (see README)'},400)}
@@ -63,7 +66,7 @@ const server=http.createServer(async(req,res)=>{
       store.connected=store.connected||[];
       const i=store.connected.findIndex(a=>a.open_id===acct.open_id);
       if(i>=0) store.connected[i]={...store.connected[i],...acct}; else store.connected.push(acct);
-      save();
+      await save();
       res.writeHead(302,{Location:'/?connected=1'});return res.end();}
     return json(res,{error:'token exchange failed',detail:tok},400);
   }
@@ -71,7 +74,7 @@ const server=http.createServer(async(req,res)=>{
   if(u.pathname==='/api/queue'&&req.method==='POST'){const b=await body(req);
     if(!PRIVACY_LEVELS.includes(b.privacy)) return json(res,{error:'Choose a privacy level first (no default)'},400);
     const item={id:Date.now(),channelId:b.channelId,title:b.title,caption:b.caption,videoUrl:b.videoUrl,privacy:b.privacy,disableComment:!!b.disableComment,disableDuet:!!b.disableDuet,disableStitch:!!b.disableStitch,is_aigc:true,status:'queued',created:new Date().toISOString()};
-    store.queue.push(item);save();return json(res,item);}
+    store.queue.push(item);await save();return json(res,item);}
   if(u.pathname==='/api/publish-preview'&&req.method==='POST'){const b=await body(req);
     if(!PRIVACY_LEVELS.includes(b.privacy)) return json(res,{error:'Choose a privacy level first (no default)'},400);
     return json(res,{dry_run:true,note:'No live post sent. Live needs connected account + approved scope + audit for public.',payload:directPostPayload(b)});}
@@ -88,4 +91,4 @@ const server=http.createServer(async(req,res)=>{
   json(res,{error:'not found'},404);
 });
 if(require.main===module) server.listen(PORT,()=>console.log('TikTok Manager http://localhost:'+PORT+' channels='+channels.length));
-module.exports=server;module.exports.authUrl=authUrl;module.exports.directPostPayload=directPostPayload;module.exports.channels=channels;
+module.exports=server;module.exports.GROUPS=GROUPS;module.exports.storage=storage;module.exports.authUrl=authUrl;module.exports.directPostPayload=directPostPayload;module.exports.channels=channels;
